@@ -24,7 +24,11 @@ Supported MIDI Commands:
 
 **REVISION HISTORY**
 
-### 2.2.1
+### 2.2.2
+
+- Add additional parameters for MSC commands
+
+#### 2.2.1
 
 - Add MIDI Show Control (MSC) sending, incoming message feedback, and variables
 

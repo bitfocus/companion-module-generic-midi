@@ -19,7 +19,15 @@ _Andrew Broughton 2026_
 - MIDI Show Control (MSC) send and receive feedback
 - MIDI Time Code (receive only)
 
-MSC messages use a destination device ID, command format, command code, and optional data. Enter data as ASCII; use `|` to separate cue, cue list, and cue path fields. Prefix every hexadecimal byte with `0x` (for example `0x31 0x2E 0x32`). The boolean MSC feedback matches the most recently received MSC message and can filter by device, format, command, and exact data. The MSC Data Value feedback returns the received data, with optional device, format, and command filters. MSC itself does not define acknowledgements.
+### MIDI Show Control
+
+Select a destination device ID, command format, and command. The action displays the fields for that command. For example, GO accepts a cue number, list, and path. SET takes a control number and value from 0 to 16383, and FIRE takes a macro number from 0 to 127.
+
+Enter cue identifiers as text such as `12.5`. When targeting a cue, enter the cue number before specifying its list, and the list before specifying its path. For TIMED GO and SET CLOCK, select the frame rate and enter time as `HH:MM:SS:FF` with optional hundredths of a frame, for example `00:00:02:15.50`. SET also accepts an optional transition time.
+
+Enable **Raw Data** for device-specific payloads or an expression-driven command. Select the command in Raw Data mode, then enter ASCII text with `|` between fields or hexadecimal bytes with a `0x` prefix, for example `0x31 0x2E 0x32`. Existing MSC send actions are upgraded to Raw Data mode with their saved command and data.
+
+The boolean MSC feedback matches the most recently received MSC message and can filter by device, format, command, and exact data. The MSC Data Value feedback returns the received data, with optional device, format, and command filters. MSC itself does not define acknowledgements.
 
 ### Features:
 

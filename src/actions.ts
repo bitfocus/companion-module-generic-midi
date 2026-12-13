@@ -3,7 +3,26 @@ import type { CompanionActionDefinition, CompanionActionDefinitions } from '@com
 import { HandleMidiIndicators } from './variables.js'
 import { MidiMessage } from './midi/msgtypes.js'
 import { midiMsgTypes, createOptions } from './operations.js'
-import { encodeMsc, formatMscLogMessage, MSC_COMMANDS, MSC_FORMATS, parseMsc, parseMscData } from './midi/msc.js'
+import {
+	encodeMsc,
+	encodeMscCommandData,
+	formatMscLogMessage,
+	MSC_COMMANDS,
+	MSC_FORMATS,
+	MSC_FRAME_RATES,
+	parseMsc,
+	parseMscData,
+} from './midi/msc.js'
+
+const mscCommandChoices = MSC_COMMANDS.map(({ id, label }) => ({
+	id,
+	label: `${label} (0x${id.toString(16).padStart(2, '0')})`,
+}))
+
+function mscCommandVisibility(matches: (command: (typeof MSC_COMMANDS)[number]) => boolean): string {
+	const commands = MSC_COMMANDS.filter(matches).map(({ id }) => `$(options:structuredCommand) == ${id}`)
+	return `!$(options:rawData) && (${commands.join(' || ')})`
+}
 
 export function UpdateActions(self: ModuleInstance): void {
 	self.setVariableValues({ midiOut: false })
@@ -225,14 +244,28 @@ export function UpdateActions(self: ModuleInstance): void {
 				})),
 			},
 			{
+				id: 'rawData',
+				type: 'checkbox',
+				label: 'Raw Data',
+				default: false,
+				disableAutoExpression: true,
+			},
+			{
+				id: 'structuredCommand',
+				type: 'dropdown',
+				label: 'Command',
+				default: 0x01,
+				choices: mscCommandChoices,
+				disableAutoExpression: true,
+				isVisibleExpression: '!$(options:rawData)',
+			},
+			{
 				id: 'command',
 				type: 'dropdown',
 				label: 'Command',
 				default: 0x01,
-				choices: MSC_COMMANDS.map((command) => ({
-					id: command.id,
-					label: `${command.label} (0x${command.id.toString(16).padStart(2, '0')})`,
-				})),
+				choices: mscCommandChoices,
+				isVisibleExpression: '$(options:rawData)',
 			},
 			{
 				id: 'data',
@@ -240,6 +273,80 @@ export function UpdateActions(self: ModuleInstance): void {
 				label: 'Data (ASCII; use | between fields, or enter hex bytes)',
 				default: '',
 				useVariables: true,
+				isVisibleExpression: '$(options:rawData)',
+			},
+			{
+				id: 'controlNumber',
+				type: 'number',
+				label: 'Control Number',
+				default: 0,
+				min: 0,
+				max: 16383,
+				isVisibleExpression: mscCommandVisibility(({ control }) => control === 'generic'),
+			},
+			{
+				id: 'controlValue',
+				type: 'number',
+				label: 'Control Value',
+				default: 0,
+				min: 0,
+				max: 16383,
+				isVisibleExpression: mscCommandVisibility(({ control }) => control === 'generic'),
+			},
+			{
+				id: 'macroNumber',
+				type: 'number',
+				label: 'Macro Number',
+				default: 0,
+				min: 0,
+				max: 127,
+				isVisibleExpression: mscCommandVisibility(({ control }) => control === 'macro'),
+			},
+			{
+				id: 'mscTime',
+				type: 'textinput',
+				label: 'Time (HH:MM:SS:FF.ss)',
+				tooltip: 'Subframes (.ss) are optional. Leave blank to omit the transition time for SET.',
+				default: '',
+				useVariables: true,
+				isVisibleExpression: mscCommandVisibility(({ time }) => !!time),
+			},
+			{
+				id: 'frameRate',
+				type: 'dropdown',
+				label: 'Frame Rate',
+				default: 3,
+				choices: MSC_FRAME_RATES.map(({ id, label }) => ({ id, label })),
+				isVisibleExpression: mscCommandVisibility(({ time }) => !!time),
+			},
+			{
+				id: 'cueNumber',
+				type: 'textinput',
+				label: 'Cue Number',
+				tooltip: 'Required for LOAD or when specifying a cue list for a cue.',
+				default: '',
+				useVariables: true,
+				isVisibleExpression: mscCommandVisibility(({ cue }) => cue === 'address' || cue === 'requiredAddress'),
+			},
+			{
+				id: 'cueList',
+				type: 'textinput',
+				label: 'Cue List',
+				tooltip: 'Required when opening or closing a cue list, or when specifying a cue path for a cue.',
+				default: '',
+				useVariables: true,
+				isVisibleExpression: mscCommandVisibility(({ cue }) => !!cue && cue !== 'requiredPath'),
+			},
+			{
+				id: 'cuePath',
+				type: 'textinput',
+				label: 'Cue Path',
+				tooltip: 'Required when opening or closing a cue path.',
+				default: '',
+				useVariables: true,
+				isVisibleExpression: mscCommandVisibility(
+					({ cue }) => cue === 'address' || cue === 'requiredAddress' || cue === 'requiredPath',
+				),
 			},
 		],
 		callback: async (event): Promise<void> => {
@@ -247,16 +354,18 @@ export function UpdateActions(self: ModuleInstance): void {
 				self.log('error', `Output Port "${self.midiOutput.name}" not open!`)
 				return
 			}
-			const dataText = typeof event.options.data === 'string' ? event.options.data : ''
-			const data = parseMscData(dataText)
-			const msg =
-				data &&
-				encodeMsc(
-					Number(event.options.deviceId),
-					Number(event.options.commandFormat),
-					Number(event.options.command),
-					data,
-				)
+			const options = event.options
+			const useRawData =
+				options.rawData === true || (options.rawData === undefined && options.structuredCommand === undefined)
+			const command = Number(useRawData ? options.command : options.structuredCommand)
+			const data = useRawData
+				? parseMscData(typeof options.data === 'string' ? options.data : '')
+				: encodeMscCommandData(command, options)
+			if (typeof data === 'string') {
+				self.log('warn', `Invalid MSC message. ${data}`)
+				return
+			}
+			const msg = data && encodeMsc(Number(options.deviceId), Number(options.commandFormat), command, data)
 			if (!msg) {
 				self.log(
 					'warn',

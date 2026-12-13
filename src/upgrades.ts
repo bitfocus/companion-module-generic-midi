@@ -165,4 +165,20 @@ export const UpgradeScripts: CompanionStaticUpgradeScript<ModuleConfig>[] = [
 		}
 		return changes
 	},
+	function (
+		_context: CompanionUpgradeContext<ModuleConfig>,
+		{ actions }: CompanionStaticUpgradeProps<ModuleConfig, undefined>,
+	): CompanionStaticUpgradeResult<ModuleConfig, undefined> {
+		const updatedActions = []
+		for (const action of actions) {
+			if (action.actionId !== 'msc' || action.options.rawData !== undefined) continue
+			action.options.rawData = { isExpression: false, value: true }
+			const command = action.options.command
+			if (command && !command.isExpression && action.options.structuredCommand === undefined) {
+				action.options.structuredCommand = command
+			}
+			updatedActions.push(action)
+		}
+		return { updatedConfig: null, updatedActions, updatedFeedbacks: [] }
+	},
 ]
