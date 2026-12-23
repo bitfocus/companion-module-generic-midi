@@ -1,6 +1,21 @@
-import * as node_midi from '@julusian/midi'
+import * as node_midi from '@julusian/midi/lazy'
 import { EventEmitter } from 'events'
 import { MidiMessage, Mtc } from './msgtypes.js'
+
+// RtMidi throws on construction when the host has no MIDI system, e.g. Linux without ALSA
+function tryCreate<T>(create: () => T): T | undefined {
+	try {
+		return create()
+	} catch {
+		return undefined
+	}
+}
+
+export function isAvailable(): boolean {
+	const input = tryCreate(() => new node_midi.Input())
+	input?.destroy()
+	return input !== undefined
+}
 
 export class Input extends EventEmitter {
 	private _input
@@ -9,10 +24,12 @@ export class Input extends EventEmitter {
 
 	constructor(name: string, virtual?: boolean) {
 		super()
-		this._input = new node_midi.Input()
-		this._input.ignoreTypes(false, false, false) // Allow all message types
 		this._smpte = []
 		this.name = name
+		this._input = tryCreate(() => new node_midi.Input())
+		if (!this._input) return
+
+		this._input.ignoreTypes(false, false, false) // Allow all message types
 		const inputPortNumberedNames: string[] = getInputs()
 
 		if (virtual) {
@@ -43,12 +60,12 @@ export class Input extends EventEmitter {
 	}
 
 	close(): void {
-		this._input.closePort()
-		this._input.destroy()
+		this._input?.closePort()
+		this._input?.destroy()
 	}
 
 	isPortOpen(): boolean {
-		return this._input.isPortOpen()
+		return this._input?.isPortOpen() ?? false
 	}
 
 	parseMtc(data: Mtc): void {
@@ -92,8 +109,10 @@ export class Output {
 	public name: string
 
 	constructor(name: string, virtual?: boolean) {
-		this._output = new node_midi.Output()
 		this.name = name
+		this._output = tryCreate(() => new node_midi.Output())
+		if (!this._output) return
+
 		const outputPortNumberedNames: string[] = getOutputs()
 
 		if (virtual) {
@@ -113,22 +132,24 @@ export class Output {
 	}
 
 	close(): void {
-		this._output.closePort()
-		this._output.destroy()
+		this._output?.closePort()
+		this._output?.destroy()
 	}
 
 	isPortOpen(): boolean {
-		return this._output.isPortOpen()
+		return this._output?.isPortOpen() ?? false
 	}
 
 	send(msg: MidiMessage): void {
-		this._output.sendMessage(msg.bytes)
+		this._output?.sendMessage(msg.bytes)
 	}
 }
 
 // utilities
 export function getInputs(): string[] {
-	const input = new node_midi.Input()
+	const input = tryCreate(() => new node_midi.Input())
+	if (!input) return []
+
 	const inputs: string[] = []
 	for (let i = 0; i < input.getPortCount(); i++) {
 		let counter = 0
@@ -145,7 +166,9 @@ export function getInputs(): string[] {
 }
 
 export function getOutputs(): string[] {
-	const output = new node_midi.Output()
+	const output = tryCreate(() => new node_midi.Output())
+	if (!output) return []
+
 	const outputs: string[] = []
 	for (let i = 0; i < output.getPortCount(); i++) {
 		let counter = 0
