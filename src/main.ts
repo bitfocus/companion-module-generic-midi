@@ -48,8 +48,8 @@ export default class ModuleInstance extends InstanceBase<ModuleTypes> {
 
 	// When module gets deleted
 	async destroy(): Promise<void> {
-		this.midiInput.close()
-		this.midiOutput.close()
+		this.midiInput?.close()
+		this.midiOutput?.close()
 		this.log('debug', `${this.id} destroyed`)
 	}
 
@@ -82,6 +82,9 @@ export default class ModuleInstance extends InstanceBase<ModuleTypes> {
 		if (!midiInStatus && midiOutStatus) this.updateStatus(InstanceStatus.BadConfig, 'MIDI In Port not open')
 		if (midiInStatus && !midiOutStatus) this.updateStatus(InstanceStatus.BadConfig, 'MIDI Out Port not open')
 		if (midiInStatus && midiOutStatus) this.updateStatus(InstanceStatus.Ok)
+		if (!midi.isAvailable()) {
+			this.updateStatus(InstanceStatus.UnknownError, 'MIDI is not available on this machine')
+		}
 
 		this.start()
 	}
