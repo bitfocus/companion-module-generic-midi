@@ -24,7 +24,11 @@ Supported MIDI Commands:
 
 **REVISION HISTORY**
 
-### 2.2.2
+### 2.2.3
+
+- Avoid crash and improve error messaging on computers without a usable MIDI system
+
+#### 2.2.2
 
 - Add additional parameters for MSC commands
 
